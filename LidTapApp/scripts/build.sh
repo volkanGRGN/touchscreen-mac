@@ -8,7 +8,9 @@ cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 BUILD="$ROOT/build"
 APP="$BUILD/LidTap.app"
-SDK="$(xcrun --show-sdk-path)"
+# Ask for the macOS SDK by name: a bare --show-sdk-path can return the Command Line Tools SDK even when
+# Xcode is selected, and on macOS 27 that SDK cannot find the SwiftUI macro plugin (@State fails to build).
+SDK="$(xcrun --sdk macosx --show-sdk-path)"
 
 # Command Line Tools 26.1 on this Mac ships a stray usr/include/swift/module.modulemap that redefines
 # SwiftBridging and breaks every Foundation import. Hide it with a VFS overlay (no system files touched).

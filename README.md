@@ -1,128 +1,167 @@
-# LidTap
+# touchscreen-mac
 
-**Tap your MacBook lid.** LidTap turns the edges of your MacBook's display into buttons, with no extra
-hardware. Tap a corner of the screen and it switches desktops, plays your music or hides everything
-in a meeting.
+> **Based on LidTap by Yemcube** (Instagram [@yem.cube](https://www.instagram.com/yem.cube)) ·
+> Orijinal proje: [harsha20599/lidtap](https://github.com/harsha20599/lidtap) · Orijinal İngilizce anlatım: [README.LidTap.md](README.LidTap.md)
 
-It works by listening to the motion sensor inside your MacBook. A tap on the lid twists the laptop
-slightly about its hinge; the sensor feels that twist about 800 times a second, and a small model
-trained on *your* taps works out which part of the screen you tapped. Everything runs on your Mac:
-no network access, no account, nothing leaves the machine.
+MacBook ekranının köşelerine hafifçe vurarak komut vermek: masaüstü değiştirmek, müziği durdurmak,
+uygulama açmak, toplantıda tek vuruşla mikrofonu ve kamerayı kapatmak. Ek donanım yok, internet yok.
 
-Made by [Yemcube (@yem.cube)](https://www.instagram.com/yem.cube).
+Bu gerçek bir dokunmatik ekran değil. Parmağın nerede olduğunu izlemiyor; ekranı 4 (en fazla 9) bölgeye
+ayırıyor ve **hangi bölgeye vurduğunu** tahmin ediyor. Bu depo LidTap'in kodunu, bizim M5 MacBook Pro'da
+çalıştırırken yaptığımız bir derleme düzeltmesini, kalibrasyonu inceleyen iki küçük aracı ve
+öğrendiklerimizi içeriyor.
 
-- [What a tap can do](#what-a-tap-can-do)
-- [Install](#install)
-- [Getting good taps](#getting-good-taps)
-- [Which Macs work](#which-macs-work)
-- [License](#license)
-- [For developers](#for-developers)
+## Nasıl çalışıyor
 
-## What a tap can do
+### 1. Sensörler
 
-LidTap splits the display into zones: 2×2 by default, or 2×3 and 3×3. Each zone does one thing, and
-you choose which.
+Apple Silicon MacBook'ların ana kartında Apple'ın belgelemediği bir **hareket sensörü** (Bosch IMU:
+ivmeölçer + jiroskop) ve bir **kapak açısı sensörü** var. Normalde ekranı çevirme ya da düşme algılama gibi
+iç işler için kullanılıyorlar; uygulamalara açık bir arayüzleri yok.
 
-| Action | What it does |
+- macOS bunları `AppleSPUHIDDevice` adlı HID aygıtları olarak gösteriyor:
+  - usage page `0xFF00`, usage `3` → ivmeölçer (g)
+  - usage page `0xFF00`, usage `9` → jiroskop (°/s)
+  - usage page `0x20`, usage `0x8A` → kapak açısı (derece)
+- Sensörler kendiliğinden veri göndermiyor. Önce `AppleSPUHIDDriver` servislerine
+  `SensorPropertyReportingState=1`, `SensorPropertyPowerState=1`, `ReportInterval=1000` yazılarak
+  uyandırılıyorlar.
+- Sonra her ölçüm 22 baytlık bir rapor olarak geliyor: 6, 10 ve 14. baytlarda x/y/z, her biri
+  Q16.16 sabit noktalı sayı (65536'ya bölününce gerçek değer).
+- Yönetici izni gerekmiyor; IOKit HID ile normal kullanıcı olarak okunuyor.
+
+Kod: [`IMUReader.swift`](LidTapApp/Sources/LidTap/Core/IMUReader.swift), basit deneme betiği:
+[`tools/imu_probe.py`](tools/imu_probe.py).
+
+### 2. Vuruşu yakalamak
+
+Kapağa vurunca laptop menteşe etrafında çok hafif dönüyor. Jiroskop bu dönmeyi saniyede ~800 kez ölçüyor.
+
+- Jiroskop sinyali 5 Hz yüksek geçiren filtreden geçiriliyor (yavaş eğilmeler atılıyor, ani sarsıntı kalıyor).
+- Dönme şiddeti, laptop boştayken ölçülen titreşimin 6 katını aşınca "vuruş olabilir" deniyor. Eşik
+  ortama göre kendini sürekli ayarlıyor.
+- Vuruş anının etrafındaki **200 ms**'lik pencere kesiliyor.
+
+Kod: [`TapDetector.swift`](LidTapApp/Sources/LidTap/Core/TapDetector.swift).
+
+### 3. Vuruş olmayanları elemek
+
+Yazmak, trackpad'e tıklamak, kaydırmak, kapağı oynatmak ve masaya çarpmak da laptopu sallıyor. Bunlar
+atılıyor:
+
+- **Klavye/fare zamanlaması:** Sarsıntıdan hemen önce ya da sonra tuşa basıldıysa veya imleç oynadıysa
+  vuruş sayılmıyor. Giriş İzleme izni verilirse bu kesinleşiyor. İzin yalnızca *ne zaman* yazıldığını
+  ve olayın türünü tutuyor, *hangi tuşa* basıldığını değil; 5 saniye sonra da siliyor.
+- **Hâlâ sallanıyor:** Bir önceki sarsıntı sönmeden gelen vuruş sayılmıyor (vuruşlar arasında ~1 sn bekle).
+- **Çarpma sınıfı:** Kalibrasyonun son 20 saniyesinde kaydedilen günlük sarsıntılar "vuruş değil" diye
+  öğretiliyor. Masaya çarpmak laptopu çoğunlukla yana kaydırıyor, kapağa vurmak ise döndürüyor; model bu
+  farkı buradan öğreniyor.
+
+Kod: [`InputMonitor.swift`](LidTapApp/Sources/LidTap/Core/InputMonitor.swift).
+
+### 4. Hangi köşe?
+
+Her vuruştan **70 özellik** çıkarılıyor: sinyalin şekli, zamanlaması, eksenler arası oranlar ve yeniden
+örneklenmiş bir şablon. Sol/sağ vuruş menteşeyi farklı yöne büküyor, üst/alt vuruş farklı kaldıraç
+kolundan etki ediyor; özellikler bu farkları yakalıyor.
+
+Üç model deneniyor (k-en yakın komşu, lojistik regresyon, en yakın merkez) ve **senin verinde** çapraz
+doğrulamada en iyi çıkan seçiliyor. Model emin değilse ya da vuruş daha önce gördüklerine hiç benzemiyorsa
+tahmin etmek yerine vuruşu yok sayıyor.
+
+Kod: [`Features.swift`](LidTapApp/Sources/LidTap/Core/Features.swift),
+[`Classifiers.swift`](LidTapApp/Sources/LidTap/Core/Classifiers.swift),
+[`ZoneModel.swift`](LidTapApp/Sources/LidTap/Core/ZoneModel.swift).
+
+### 5. Kalibrasyon
+
+Model herkese göre ayrı eğitiliyor: her bölgeye 15 vuruş (~2 dakika) + 20 saniye günlük kullanım
+(yazma, tıklama, laptopu oynatma). Tüm veriler Mac'te kalıyor
+(`~/Library/Application Support/LidTap`).
+
+## Bizim Mac'te ölçtüklerimiz
+
+M5 MacBook Pro (Mac17,2), macOS 27.0.1, 2 Kasım 2026.
+
+| Ölçüm | Sonuç |
 |---|---|
-| **Desktop Left / Right** | Switch to the previous or next desktop (Space) |
-| **Play / Pause, Next, Previous** | Control whatever is playing: Music, Spotify, YouTube |
-| **New Note** | Open a fresh note in Notes |
-| **Open App** | Launch an app, or bring it to the front if it's already open |
-| **Privacy Guard** | Mid-meeting and someone walks in? One tap mutes every microphone, turns your meeting camera off (Zoom, Teams, Webex, Google Meet) and hides the screen. Tap again or click to come back, with your mic restored exactly as it was |
+| İvmeölçer hızı | 806 ölçüm/sn, 4 sn'de 0 kayıp |
+| Jiroskop hızı | 806 ölçüm/sn, 4 sn'de 0 kayıp |
+| İvmeölçer gürültüsü (masada dururken) | ~0,0002 g |
+| Jiroskop çözünürlüğü | 0,061 °/s adım |
+| Kapak açısı | okunuyor (98–113° arası gördük) |
+| Vuruş gücü (kalibrasyonda) | 5–15 °/s, ortanca ~10 °/s |
+| 1. kalibrasyon | %84 (çarpma örnekleriyle), sol üst vuruşlar canlıda sol alt okundu |
+| 2. kalibrasyon | %92 (çarpma örnekleriyle), %98 (yalnız bölgeler) |
 
-The default 2×2 layout: top-left **Desktop Left**, top-right **Desktop Right**, bottom-left
-**Play / Pause**, bottom-right **Privacy Guard**.
+## Öğrendiklerimiz
 
-LidTap ignores the bumps that aren't taps: typing, clicking, scrolling, moving the pointer, moving the
-lid, and knocks on the desk.
+- **Kalibrasyonda tam noktaya vur, sonra da hep aynı yere vur.** İlk kalibrasyonda noktalar yerine
+  kutuların içine vurduk. Kalibrasyon verisi kendi içinde kusursuz ayrılıyordu ama canlı vuruşlar
+  farklı olunca sol üst vuruşlar sol alt (Oynat/Duraklat) sanıldı.
+- **Günlük kullanırken de aynı güçle vur.** Kalibrasyonda ~11 °/s ile vurup sonra 4–7 °/s ile
+  vurunca model şaşırdı. `tools/analysis/gentle-taps` aracıyla kalibrasyon vuruşlarını yapay olarak
+  hafiflettik: yarı güçte sol üst vuruşların yalnızca yarısı doğru okunuyor, kalanı sağ köşelere kayıyor.
+- **20 saniyelik kayıtta ekrana dokunma.** O sırada vurulan her şey "vuruş değil" diye öğreniliyor ve
+  sonra gerçek vuruşlar "çarpma gibi görünüyor" diye reddediliyor.
+- **Vuruşlar arasında ~1 saniye bekle.** Yarım saniye arayla yaptığımız 14 vuruşun 10'u atıldı:
+  6'sı "hâlâ sallanıyor", 4'ü "çarpma gibi görünüyor" diye.
+- **Kalibrasyonu en çok kullandığın kapak açısında yap.** Model başka açılara uyum sağlamıyor
+  (orijinal depodaki 4 numaralı bildirim).
+- **Masaüstü değiştirme için en az iki masaüstü gerekiyor.** Tek masaüstü + bir tam ekran uygulamayla
+  bir yön her zaman boşa düşüyor.
+- **Menü çubuğu uygulaması.** Dock'ta simgesi yok; çentikli ekranda menü çubuğu simgesi çentiğin
+  arkasında kalabilir. Ayar penceresini açmak için:
+  `open ~/Applications/LidTap.app --args --settings`
 
-## Install
+## Derleme ve kurulum
 
-1. Download **LidTap-macOS.zip** from the [latest release](https://github.com/harsha20599/lidtap/releases/latest).
-2. Unzip it and drag **LidTap.app** to Applications.
-3. The first time, **right-click LidTap → Open** (it isn't notarized yet), then confirm.
-   If macOS still refuses, open System Settings → Privacy & Security and click **Open Anyway**.
-4. A hand icon appears in the menu bar, and Settings opens.
-5. Allow **Accessibility** when asked (System Settings → Privacy & Security → Accessibility). Desktop
-   switching and music keys need it. **Input Monitoring** is optional: it lets LidTap tell typing from
-   tapping more precisely.
-6. Click **Calibrate**. Tap the dot in each highlighted zone a few times (about two minutes), then let it
-   record 20 seconds of everyday bumps: typing, clicking, nudging the laptop. That's it.
-
-**Updating:** replace the app in Applications. Your calibration and settings are kept. After an update,
-switch LidTap off and on again in the Accessibility list.
-
-## Getting good taps
-
-- **A quick, light flick** with a fingertip on the dot near each zone's corner. Never press hard: you
-  don't need force, and pressing on a display can leave marks.
-- **Wait for the screen to settle** between taps (about half a second).
-- During calibration the meter says **Good tap**, **A little crisper** or **Gentler is fine**. Aim for green.
-- Too many misreads? Settings → Training shows how reliable each zone is; **Calibrate Again** adds taps
-  where they're needed. Settings → Detection has the minimum tap strength.
-
-With crisp taps on a 2×2 grid, LidTap read 95% of taps correctly in our testing. Taps it isn't sure
-about are ignored rather than guessed.
-
-## Which Macs work
-
-- An Apple Silicon MacBook **with the motion sensor**: MacBook Air or Pro with M2 or later, or the
-  14"/16" MacBook Pro with M1 Pro or M1 Max.
-- **Not** the M1 MacBook Air, the 13" M1 MacBook Pro, desktop Macs or Intel Macs: they have no motion sensor.
-- macOS 14 Sonoma or later.
-
-LidTap reads a sensor Apple doesn't document, so a future macOS update could change or break it.
-
-## License
-
-Free to use, change, tinker with and share under the [LidTap License](LICENSE): MIT, plus two rules.
-
-1. **If you share anything built on LidTap publicly** (an app, a fork, a video or post showing your
-   work), **credit "Based on LidTap by Yemcube"** with a link to Instagram
-   [@yem.cube](https://www.instagram.com/yem.cube). Private use needs no credit.
-2. **Commercial use needs approval first.** Selling it, putting it in a paid product or service, or
-   using it in a company's products or advertising: message [@yem.cube](https://www.instagram.com/yem.cube)
-   on Instagram.
-
-LidTap is not affiliated with or endorsed by Apple.
-
----
-
-# For developers
-
-| Folder | What's in it |
-|---|---|
-| [`LidTapApp/`](LidTapApp) | The macOS menu bar app (Swift, SwiftUI) and its tests. Start with its [README](LidTapApp/README.md) |
-| [`lidtap/`](lidtap), [`PROTOTYPE.md`](PROTOTYPE.md) | The original Python prototype: a browser GUI with live sensor traces, calibration and model comparison |
-| [`LidTap.md`](LidTap.md) | How the detection and recognition work, end to end |
-| [`reports/`](reports), [`research_notes/`](research_notes) | The research behind the approach: sensor access, prior art, signal processing and ML |
-| [`tools/imu_probe.py`](tools/imu_probe.py) | A minimal probe that reads the motion and lid-angle sensors |
-
-**Build the app** (needs the Xcode Command Line Tools):
+Xcode (ya da Xcode komut satırı araçları) gerekiyor. Hazır indirilen sürüm Apple onayından geçmediği için
+koddan derlemek daha güvenli.
 
 ```bash
-LidTapApp/scripts/build.sh
+LidTapApp/scripts/build.sh          # derler, ~/Applications'a kurar
+LidTapApp/scripts/test.sh           # yan etkisi olmayan testler
 ```
 
-It compiles with `swiftc`, assembles `LidTapApp/build/LidTap.app`, signs it ad hoc and installs it to
-`~/Applications`. `--no-install` skips the install.
+Sonra Sistem Ayarları → Gizlilik ve Güvenlik → **Erişilebilirlik**'te LidTap'i aç (masaüstü değiştirme
+ve müzik tuşları için). **Giriş İzleme** isteğe bağlı. Ardından menü çubuğundaki el simgesinden
+**Calibrate**.
 
-**Run the tests:**
+**Bizim düzeltmemiz:** Orijinal derleme betiği `xcrun --show-sdk-path` kullanıyordu. Bizim Mac'te bu,
+Xcode seçili olsa bile Komut Satırı Araçları'nın SDK'sını döndürdü ve macOS 27'de SwiftUI'nin `@State`
+makrosu bulunamadığı için derleme başarısız oldu. Betikler artık macOS SDK'sını adıyla istiyor
+(`xcrun --sdk macosx --show-sdk-path`).
+
+Testlerde 69 testin 68'i ilk seferde geçti; "model choice and reject factor apply live" testi bir kez
+düştü, tek başına tekrar çalıştırınca geçti (zamanlamaya duyarlı görünüyor).
+
+## Kalibrasyonu incelemek
 
 ```bash
-LidTapApp/scripts/test.sh
+tools/analysis/run.sh
 ```
 
-That runs the ML, detector, app-logic and UI suites with no side effects. `hardware`, `actions`,
-`guard` and `e2e` suites drive the real system (switch Spaces, mute the mic, open apps), so run
-them only when you aren't using the Mac.
+Kendi kalibrasyon verini (önce geçici bir klasöre kopyalayarak, asıl veriye dokunmadan) iki şekilde
+inceler:
 
-**How it works, briefly:** the app reads the accelerometer and gyroscope through IOKit HID
-(`AppleSPUHIDDevice`, ~800 Hz), high-pass filters the gyro, and triggers on an adaptive threshold.
-Each tap becomes a 200 ms window and 70 features (shape, timing, axis ratios and a resampled template),
-classified by a k-nearest-neighbours, logistic-regression or nearest-centroid model, whichever
-cross-validates best on your own data. Taps far from anything it has learned, or below its confidence
-floor, are rejected. Credit for the sensor work goes to [yamete](https://github.com/chipcolate/yamete),
-[apple-silicon-accelerometer](https://github.com/olvvier/apple-silicon-accelerometer) and
-[LidAngleSensor](https://github.com/samhenrigold/LidAngleSensor); see `reports/` for the full list.
+- **confusion:** Her bölgeye yaptığın vuruşların model tarafından hangi bölge olarak okunduğu
+  (çapraz doğrulamayla). Köşegen dışındaki her sayı karışan bir vuruş.
+- **gentle-taps:** Kalibrasyon vuruşlarını 0,7×, 0,5× ve 0,35× güce indirip modelin ne okuduğu.
+  Hangi köşenin hafif vuruşta ilk bozulacağını gösterir.
+
+## Desteklenen Mac'ler
+
+Hareket sensörü olan Apple Silicon MacBook'lar: M2 ve sonrası MacBook Air/Pro, ya da M1 Pro/M1 Max'li
+14"/16" MacBook Pro. M1 MacBook Air, 13" M1 MacBook Pro, masaüstü Mac'ler ve Intel Mac'ler desteklenmiyor.
+macOS 14 ve sonrası. Sensör belgelenmediği için bir macOS güncellemesi bunu bozabilir.
+
+## Lisans
+
+[LidTap Lisansı](LICENSE): MIT + iki kural. (1) Herkese açık paylaşılan her şeyde
+**"Based on LidTap by Yemcube"** yazmalı ve Instagram [@yem.cube](https://www.instagram.com/yem.cube)
+bağlantısı verilmeli. (2) Ticari kullanım için önce izin alınmalı. Apple ile bağlantısı yoktur.
+
+Orijinal sensör çalışmaları için: [yamete](https://github.com/chipcolate/yamete),
+[apple-silicon-accelerometer](https://github.com/olvvier/apple-silicon-accelerometer),
+[LidAngleSensor](https://github.com/samhenrigold/LidAngleSensor).
