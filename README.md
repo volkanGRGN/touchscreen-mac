@@ -108,6 +108,15 @@ M5 MacBook Pro (Mac17,2), macOS 27.0.1, 2 Kasım 2026.
   bu 7,9 °/s'ye çıktı; bizim vuruşlarımızın ortancası ise ~7 °/s idi, yani vuruşların yarısı hiç
   algılanmadı. Settings → Detection → Sensitivity → **Trigger** değerini 4× yapınca tetik 4,2 °/s'ye indi
   ve vuruşların çoğu tanınmaya başladı. Yanlış tetiklenmeleri model ve "çarpma" sınıfı eliyor.
+- **Ama tetiği tabana kadar düşürme.** 3× denedik: laptop tamamen dururken tetik 1 °/s'ye indi ve
+  "hâlâ sallanıyor" kuralı (vuruştan önceki 300 ms'deki hareket, tetiğin %60'ını geçmesin) parmağın
+  kapağa yaklaşırken yarattığı minik kıpırtıyı bile yakaladı. Çözüm: Trigger 4× ve **Minimum 3 °/s**
+  (en hafif kalibrasyon vuruşumuz 4,3 °/s idi). Sınır artık ne 3'ün altına iniyor ne de sakin masada
+  gereksiz yükseliyor.
+- **Yazdıktan ya da trackpad'e dokunduktan sonra 2–3 saniye bekle.** Tetik, laptopun son ~2 saniyedeki
+  titreşimine göre ayarlanıyor; yazarken 12–14 °/s'ye çıkıp ancak birkaç saniyede iniyor. Ayrıca son
+  1,5 saniyede tuşa basıldıysa vuruş zaten yok sayılıyor.
+- **Sert vurma.** Kalibrasyondakinin 2–3 katı güçte (16–28 °/s) vuruşları model "çarpma" sandı.
 - **Vuruşlar arasında ~1 saniye bekle.** Yarım saniye arayla yaptığımız 14 vuruşun 10'u atıldı:
   6'sı "hâlâ sallanıyor", 4'ü "çarpma gibi görünüyor" diye.
 - **Kalibrasyonu en çok kullandığın kapak açısında yap.** Model başka açılara uyum sağlamıyor
