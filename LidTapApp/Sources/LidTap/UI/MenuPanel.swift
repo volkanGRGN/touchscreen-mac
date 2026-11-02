@@ -1,19 +1,23 @@
 import SwiftUI
 
-/// Menu bar icon. Kept to a plain symbol: animated content in a MenuBarExtra label makes SwiftUI
-/// re-render the status item in a tight loop.
+/// Menu bar icon and lid angle. Kept to a plain symbol and text: animated content in a MenuBarExtra label makes
+/// SwiftUI re-render the status item in a tight loop. The angle is `app.lid`, which only changes with the lid.
 struct MenuBarLabel: View {
     let app: AppModel
 
     var body: some View {
-        Image(systemName: symbol)
-            .accessibilityLabel("LidTap")
+        HStack(spacing: 3) {
+            Image(systemName: symbol)
+            if app.isTrained, let lid = app.lid { Text("\(lid)°").monospacedDigit() }
+        }
+        .accessibilityLabel("LidTap")
     }
 
     private var symbol: String {
         if app.privacyGuard.isActive { return "eye.slash.fill" }
         if app.calibration != nil { return "scope" }
         if !app.config.enabled { return "hand.raised.slash" }
+        if app.lidOutsideCalibration { return "exclamationmark.triangle" }
         return app.tapFlash ? "hand.tap.fill" : "hand.tap"
     }
 }
@@ -187,10 +191,25 @@ struct MenuPanel: View {
             HStack {
                 Text("Motion").font(.caption.weight(.medium)).foregroundStyle(.secondary)
                 Spacer()
-                Text(app.status.lid.map { "Lid \($0)°" } ?? "").font(.caption).foregroundStyle(.tertiary).monospacedDigit()
+                Text(lidText).font(.caption).monospacedDigit()
+                    .foregroundStyle(app.lidOutsideCalibration ? AnyShapeStyle(.orange) : AnyShapeStyle(.tertiary))
             }
             MotionTrace(detector: app.detector, seconds: 4).frame(height: 30)
+            if app.lidOutsideCalibration, let range = app.calibratedLid {
+                Text("Taps were learned at \(angles(range)). Tilt the lid back, or Calibrate Again at this angle.")
+                    .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
         }
+    }
+
+    private var lidText: String {
+        guard let lid = app.lid else { return "" }
+        guard let range = app.calibratedLid else { return "Lid \(lid)°" }
+        return "Lid \(lid)° · calibrated \(angles(range))"
+    }
+
+    private func angles(_ range: ClosedRange<Int>) -> String {
+        range.lowerBound == range.upperBound ? "\(range.lowerBound)°" : "\(range.lowerBound)–\(range.upperBound)°"
     }
 
     // MARK: Privacy Guard

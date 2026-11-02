@@ -156,9 +156,21 @@ oynatırken ya da yere bırakırken çok sayıda sarsıntı reddediliyor ve her 
 yanıp sönünce uygulama kendi kendine çalışıyormuş gibi görünüyordu. Reddedilenler Settings → Detection →
 Recent taps listesinde görünmeye devam ediyor.
 
+**Üçüncü değişikliğimiz: kapak açısı göstergesi.** Model vuruşları yalnızca kalibre edildiği kapak
+açısında iyi tanıyor, ama kapak sürekli oynuyor ve uygulama bunu kullanıcıya söylemiyordu. Artık:
+
+- Menü çubuğunda el simgesinin yanında anlık kapak açısı yazıyor (örneğin `109°`).
+- Açı, kalibrasyonun yapıldığı açıların 3°'den fazla dışına çıkınca simge ⚠︎ olarak değişiyor.
+- Menüde "Lid 118° · calibrated 108–109°" yazıyor; aralık dışındayken turuncu oluyor ve kapağı geri
+  eğmeni ya da o açıda Calibrate Again yapmanı söylüyor.
+- Kalibrasyon ekranında da o anki açı görünüyor, böylece farklı açılarda bilerek kalibre edebiliyorsun.
+
+3°'lik tolerans bizim gözlemimiz: 109°'de kalibre edilmiş modelde 110° iyiydi, 113° ve üstünde vuruşlar
+reddedilmeye başladı. Kesin bir ölçüm değil.
+
 Yeniden derleyip kurduktan sonra macOS uygulamayı yeni bir uygulama sayıyor ve Erişilebilirlik izni
 düşüyor: Sistem Ayarları → Gizlilik ve Güvenlik → Erişilebilirlik'te LidTap'i kapatıp tekrar aç
-(listede yoksa `-` ile silip `+` ile yeniden ekle).
+(her yeni derlemede: `-` ile silip `+` ile yeniden ekle; Giriş İzleme için de aynısı).
 
 Testlerde 69 testin 68'i ilk seferde geçti; "model choice and reject factor apply live" testi bir kez
 düştü, tek başına tekrar çalıştırınca geçti (zamanlamaya duyarlı görünüyor).

@@ -184,6 +184,11 @@ private struct TapStage: View {
                     Text("A quick, light flick. Wait for the screen to settle between taps")
                         .font(.callout)
                         .foregroundStyle(.white.opacity(0.7))
+                    if let lid = app.lid {
+                        Text("Lid \(lid)°")
+                            .font(.callout).monospacedDigit()
+                            .foregroundStyle(.white.opacity(0.55))
+                    }
                 } else {
                     Text("\(i + 1)")
                         .font(.system(size: 44, weight: .semibold, design: .rounded))

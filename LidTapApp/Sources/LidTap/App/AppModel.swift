@@ -76,6 +76,9 @@ final class AppModel {
     private(set) var isTraining = false
     private(set) var recent: [TapRecord] = []
     private(set) var status = SensorStatus()
+    /// Lid angle in whole degrees, set only when it changes: `status` changes every tick, and the menu bar label
+    /// must not re-render that often.
+    private(set) var lid: Int?
     var calibration: CalibrationState?
     private(set) var tapFlash = false
     /// The zone that last answered a tap, with a counter so the same zone can ripple again.
@@ -107,6 +110,22 @@ final class AppModel {
     var isTrained: Bool { model != nil }
     var lastRecord: TapRecord? { recent.first }
     var dataDirectory: URL { store.directory }
+
+    /// How far (degrees) the lid may be from the calibrated angles before taps stop matching what was learned.
+    static let lidTolerance = 3
+
+    /// Lid angles the zone taps were recorded at, or nil before calibration.
+    var calibratedLid: ClosedRange<Int>? {
+        let angles = dataset.samples.filter { $0.label != noiseLabel }.compactMap(\.lid)
+        guard let lo = angles.min(), let hi = angles.max() else { return nil }
+        return lo...hi
+    }
+
+    /// The model only knows taps at the angles it was calibrated at: outside them, taps read as unfamiliar.
+    var lidOutsideCalibration: Bool {
+        guard let lid, let range = calibratedLid else { return false }
+        return lid < range.lowerBound - Self.lidTolerance || lid > range.upperBound + Self.lidTolerance
+    }
 
     var accuracy: Double? {
         guard let report, let kind = activeKind else { return nil }
@@ -155,6 +174,7 @@ final class AppModel {
         if let e = s.error, e != status.error { Log.sensor.error("Sensor error: \(e, privacy: .public)") }
         if s.accessibility != status.accessibility { Log.app.notice("Accessibility \(s.accessibility ? "granted" : "not granted", privacy: .public)") }
         if s != status { status = s }
+        if s.lid != lid { lid = s.lid }
         heartbeat += 1
         if heartbeat % 4 == 0 { writeStatusFile() }
     }
