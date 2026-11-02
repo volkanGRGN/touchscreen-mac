@@ -104,6 +104,10 @@ M5 MacBook Pro (Mac17,2), macOS 27.0.1, 2 Kasım 2026.
   hafiflettik: yarı güçte sol üst vuruşların yalnızca yarısı doğru okunuyor, kalanı sağ köşelere kayıyor.
 - **20 saniyelik kayıtta ekrana dokunma.** O sırada vurulan her şey "vuruş değil" diye öğreniliyor ve
   sonra gerçek vuruşlar "çarpma gibi görünüyor" diye reddediliyor.
+- **Hafif vuruyorsan tetiği düşür.** Varsayılan tetik, boştaki titreşimin 6 katı. Laptop biraz hareketliyken
+  bu 7,9 °/s'ye çıktı; bizim vuruşlarımızın ortancası ise ~7 °/s idi, yani vuruşların yarısı hiç
+  algılanmadı. Settings → Detection → Sensitivity → **Trigger** değerini 4× yapınca tetik 4,2 °/s'ye indi
+  ve vuruşların çoğu tanınmaya başladı. Yanlış tetiklenmeleri model ve "çarpma" sınıfı eliyor.
 - **Vuruşlar arasında ~1 saniye bekle.** Yarım saniye arayla yaptığımız 14 vuruşun 10'u atıldı:
   6'sı "hâlâ sallanıyor", 4'ü "çarpma gibi görünüyor" diye.
 - **Kalibrasyonu en çok kullandığın kapak açısında yap.** Model başka açılara uyum sağlamıyor
