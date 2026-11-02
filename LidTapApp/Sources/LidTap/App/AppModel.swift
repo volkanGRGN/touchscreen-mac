@@ -300,7 +300,8 @@ final class AppModel {
         let confidence = p.confidence
         if let reason = p.rejected ?? (confidence < floor ? "Not sure which zone" : nil) {
             record(.rejected, p.label, confidence, reason)
-            if presentsUI && config.showTapFeedback { TapFeedback.shared.show(zone: nil, grid: grid, action: nil) }
+            // No on-screen flash for rejected taps: typing, nudging the laptop and setting it down produce many of
+            // them, and a flash for each one reads as the app firing by itself. They still show in Recent taps.
             return
         }
         let error = performAction(action)

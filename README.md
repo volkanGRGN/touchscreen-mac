@@ -117,6 +117,11 @@ M5 MacBook Pro (Mac17,2), macOS 27.0.1, 2 Kasım 2026.
   titreşimine göre ayarlanıyor; yazarken 12–14 °/s'ye çıkıp ancak birkaç saniyede iniyor. Ayrıca son
   1,5 saniyede tuşa basıldıysa vuruş zaten yok sayılıyor.
 - **Sert vurma.** Kalibrasyondakinin 2–3 katı güçte (16–28 °/s) vuruşları model "çarpma" sandı.
+- **Sonuçta tetiği varsayılana (6×) döndürdük, tabanı 3 °/s'de tuttuk.** 4× ile yazarken oluşan
+  sarsıntıların çoğu tetiği aşıyordu. 6× yazarken tetiği hızla yükseltiyor, laptop sakinken ise taban
+  sayesinde 3'ün altına inmiyor.
+- **"Çarpma" grubunu silme.** Denedik: reddedilen vuruşlar azaldı ama laptopu yere bırakmak gibi sert
+  darbeler sol alt köşe (Oynat/Duraklat) sanılıp müziği başlattı. Geri aldık.
 - **Vuruşlar arasında ~1 saniye bekle.** Yarım saniye arayla yaptığımız 14 vuruşun 10'u atıldı:
   6'sı "hâlâ sallanıyor", 4'ü "çarpma gibi görünüyor" diye.
 - **Kalibrasyonu en çok kullandığın kapak açısında yap.** Model başka açılara uyum sağlamıyor
@@ -145,6 +150,15 @@ ve müzik tuşları için). **Giriş İzleme** isteğe bağlı. Ardından menü 
 Xcode seçili olsa bile Komut Satırı Araçları'nın SDK'sını döndürdü ve macOS 27'de SwiftUI'nin `@State`
 makrosu bulunamadığı için derleme başarısız oldu. Betikler artık macOS SDK'sını adıyla istiyor
 (`xcrun --sdk macosx --show-sdk-path`).
+
+**İkinci değişikliğimiz:** Reddedilen vuruşlarda ekranda artık uyarı çıkmıyor. Yazarken, laptopu
+oynatırken ya da yere bırakırken çok sayıda sarsıntı reddediliyor ve her biri için ekranda bir şey
+yanıp sönünce uygulama kendi kendine çalışıyormuş gibi görünüyordu. Reddedilenler Settings → Detection →
+Recent taps listesinde görünmeye devam ediyor.
+
+Yeniden derleyip kurduktan sonra macOS uygulamayı yeni bir uygulama sayıyor ve Erişilebilirlik izni
+düşüyor: Sistem Ayarları → Gizlilik ve Güvenlik → Erişilebilirlik'te LidTap'i kapatıp tekrar aç
+(listede yoksa `-` ile silip `+` ile yeniden ekle).
 
 Testlerde 69 testin 68'i ilk seferde geçti; "model choice and reject factor apply live" testi bir kez
 düştü, tek başına tekrar çalıştırınca geçti (zamanlamaya duyarlı görünüyor).
